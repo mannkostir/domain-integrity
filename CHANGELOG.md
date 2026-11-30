@@ -6,7 +6,7 @@ All notable changes to this project are documented here; the format follows [Kee
 
 ### Added
 
-- Document the stability and compatibility policy, including which changes can affect findings and what CI supports. (#TBD)
+- Document the stability and compatibility policy, including which changes can affect findings and what CI supports. (#145)
 - Discover proven JavaScript constructor data fields and follow their safe scalar reads and plain writes; retain nullable boolean states as actual booleans plus `'unset'`; follow bounded pure zero-argument predicates and getter operands in comparisons, switches and literal-array `includes`. Typed value identity is preserved. Unproved dispatch, helper-argument effects and foreign-call conditions remain unknown, including conditions previously treated as unrelated to state; configured inert member lookup does not establish argument safety. This conservatively loses some detections. (#141)
 - Follow proven scalar enum projections in project value-object lifecycle fields, including exact constructor/factory replacements and bounded pure receiver predicates. Existing state keys and primitive enum terminals remain unchanged; unproved mutation, dispatch and escape paths withhold certainty. (#140)
 
