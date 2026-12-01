@@ -6,7 +6,7 @@ Report a vulnerability privately as described in [SECURITY.md](SECURITY.md), nev
 
 ## Setup
 
-You need Node.js 22.13 or later. The published package runs on Node.js 22 or later, as `engines` in `package.json` says, but the development toolchain, ESLint and Vitest, needs 22.13. CI runs Node 22 and 24.
+You need Node.js 22.13 or later for the development toolchain. CI runs Node 22 and 24. See the [README compatibility policy](README.md#compatibility) for the published package's runtime requirements.
 
 ```bash
 npm ci

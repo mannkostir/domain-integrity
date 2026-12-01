@@ -141,7 +141,7 @@ npx domain-integrity init --base-class AggregateRoot --base-class MyAggregateBas
 
 In an existing config the names are added: to `AggregateRoot` and `Entity` when it lists no base classes yet, to its list otherwise. `init` records the names in `aggregates.baseClasses`, so `check` finds the same aggregates. When it finds none, it prints the exact command to run.
 
-**Requirements:** Node 22 or 24 (`engines: >=22`), a TypeScript 5+ project, and `strictNullChecks` for nullable state fields.
+See [Stability](#stability) for supported Node.js and TypeScript versions. Nullable state fields require `strictNullChecks`.
 
 **Module format:** the package is ESM-only. The library entry that `domain.config.ts` imports is an ES module under the `import` and `module-sync` conditions, with no `require` or `default` condition.
 
@@ -937,9 +937,21 @@ Some code keeps a rule silent:
 
 </details>
 
-## Status
+## Stability
 
-Early: version 0.x. The analysis is validated against nine public TypeScript DDD repositories. Known gaps and the roadmap are in the [issues](https://github.com/mannkostir/domain-integrity/issues).
+**Public contract.** [Semantic Versioning](https://semver.org/) covers the exported config helpers and types, the accepted `domain.config.ts` shape, CLI commands and flags, exit-code meanings, JSON and SARIF report formats, and the baseline file format, including how finding identities are constructed. During `0.x`, breaking changes can land in a minor release and are called out in the [changelog](CHANGELOG.md). Starting with `1.0`, breaking changes to that contract require a major release. Reports can gain fields, rule IDs and problem codes without breaking the format; consumers should handle additions and use the schema from the installed version.
+
+**Findings.** New rules and analysis improvements that add, remove or change findings ship in minor releases unless they also break the public contract. The same code can therefore fail `check` after a minor upgrade even when its config and baseline still load. Pin an exact version in CI, commit the lockfile and [baseline known findings](#adopt-it-in-an-existing-codebase). Review the finding diff on upgrade before refreshing the baseline; regenerating it accepts every current finding.
+
+**Deprecations.** The changelog and migration docs announce deprecated interfaces, their replacements and the planned removal release. Deprecated interfaces keep working until a release that permits breaking changes. For example, the [0.2 config forms](#migrating-from-02) warn on stderr and are scheduled for removal in `1.0`.
+
+### Compatibility
+
+- **Node.js and operating systems.** CI tests Node.js 22 and 24 on Linux (Ubuntu), Windows and macOS. The package declares `engines.node: >=22`, but its CLI dependency, Commander 15, requires Node.js 22.12.0 or later. Use an up-to-date Node.js 22 or 24; other versions within the engine range are not covered by the CI matrix. Developing the package requires Node.js 22.13 or later.
+- **TypeScript syntax.** The analysis supports TypeScript 5.x and 6.0 projects, subject to the limits in [Quiet by design](#quiet-by-design). `domain-integrity` parses and resolves types with the compiler bundled by `ts-morph` (currently TypeScript 6.0.2), not the compiler installed in your project. Syntax, tsconfig options and compiler defaults follow that bundled version; features it does not understand are not supported.
+- **Project configuration.** The loader reads `tsconfig.json` with the bundled compiler, including `extends`, file selection and module resolution settings such as `paths`. It follows project `references` recursively and resolves imports, but analyses the collected files with the compiler options of the tsconfig passed to `-p`, not a separate compiler program per reference. JavaScript sources are included when the compiler options allow them; that does not make every JavaScript pattern analysable.
+
+The [real-world validation record](https://github.com/mannkostir/domain-integrity/blob/main/docs/validation/real-world.md) covers fourteen public repositories and a private reference repository. Upgrading `ts-morph` requires re-running that validation because it can change the bundled compiler and the findings it produces. Known gaps and the roadmap are in the [issues](https://github.com/mannkostir/domain-integrity/issues).
 
 ## License
 
