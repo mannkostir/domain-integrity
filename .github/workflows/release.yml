@@ -2,10 +2,17 @@ name: release
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable GitHub release tag already published to npm latest
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
   version:
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -55,13 +62,47 @@ jobs:
           if [ "$PRERELEASE" = true ]; then dist_tag=next; fi
           npm stage publish "$TARBALL" --provenance --access public --tag "$dist_tag"
   move-major-tag:
-    needs: publish
-    if: startsWith(github.event.release.tag_name, 'v0.') && !github.event.release.prerelease
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - run: |
-          git tag --force v0 "$GITHUB_SHA"
-          git push --force origin refs/tags/v0
+        with:
+          fetch-depth: 0
+      - shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[01]\.[0-9]+\.[0-9]+$ ]]; then
+            echo '::error::Expected a stable v0 or v1 release tag.'
+            exit 1
+          fi
+          major_tag=${TAG%%.*}
+          stable=$(gh release view "$TAG" --json tagName,isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName')
+          if [[ "$stable" != "$TAG" ]]; then
+            echo '::error::The tag must identify a published stable GitHub release.'
+            exit 1
+          fi
+          commit=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$commit" HEAD
+          version=$(git show "$commit:package.json" | node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).version')
+          published=$(npm view --registry https://registry.npmjs.org/ domain-integrity@latest version)
+          if [[ "$TAG" != "v$version" || "$version" != "$published" ]]; then
+            echo '::error::The release tag, tagged package.json and npm latest must agree.'
+            exit 1
+          fi
+          major_ref="refs/tags/$major_tag"
+          existing=$(git ls-remote --refs origin "$major_ref")
+          previous=${existing%%$'\t'*}
+          if [[ -n "$previous" ]]; then
+            previous_commit=$(git rev-parse --verify "${previous}^{commit}")
+            if [[ "$previous_commit" == "$commit" ]]; then exit 0; fi
+            if ! git merge-base --is-ancestor "$previous_commit" "$commit"; then
+              echo '::error::The promotion would move the major tag backwards or off its current history.'
+              exit 1
+            fi
+          fi
+          git push --force-with-lease="$major_ref:$previous" origin "$commit:$major_ref"

@@ -614,14 +614,37 @@ GitHub's SARIF reference does not list `suppressions` among the properties code 
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `project` | `tsconfig.json` | path to the project's `tsconfig.json` |
-| `config` | `domain.config.ts` | path to the declaration |
-| `baseline` | none | baseline file to apply; without it, `check` still loads `domain-integrity.baseline.json` from the job's working directory, the repository root after checkout, if it exists |
+| `version` | the action's major | npm version, major or dist-tag, for example `1.0.0`, `1` or `next` |
+| `working-directory` | `.` | directory under the GitHub workspace in which to run `check` |
+| `project` | `tsconfig.json` | path to the project's `tsconfig.json`, relative to `working-directory` |
+| `config` | `domain.config.ts` | path to the declaration, relative to `working-directory` |
+| `baseline` | none | baseline path relative to `working-directory`; when omitted, `check` looks there for `domain-integrity.baseline.json` |
 | `upload` | `true` | upload the SARIF report to code scanning; set `false` when code scanning is unavailable |
+| `category` | `domain-integrity` | code-scanning category; use a different value for each analysis of the same commit |
+| `args` | none | additional `check` arguments, one literal argument per line; leave spaces in a value unquoted |
 
-In a monorepo, a per-package `project` works: reported paths are relative to the repository root, so code scanning places them on the right files.
+The new inputs are available in `@v1` once it is released. To migrate from `@v0`, change the action reference to `@v1` and leave `version` unset to select npm major `1`. Existing inputs and outputs still work. If you also set `working-directory`, rewrite any relative `project`, `config` and `baseline` paths from that directory. Keep the existing category if a run should continue updating its current code-scanning alerts.
 
-The step exposes `exit-code`, the exit code of `check`, and `sarif-file`, the path to the SARIF report. The upload is skipped when `check` exits `2`, because a report from a failed run would make code scanning close the open alerts of the analyzer that failed.
+To try a release candidate before `@v1` exists, use the action's exact prerelease Git tag and set `version` to the corresponding npm prerelease version or `next`.
+
+For example, replace the action step in the workflow above with two package checks. The paths in SARIF remain relative to the checkout, and distinct categories keep the uploads separate. `if: always()` lets the second check run even if the first finds an error.
+
+```yaml
+- uses: mannkostir/domain-integrity@v1
+  with:
+    working-directory: packages/orders
+    category: domain-integrity/orders
+- uses: mannkostir/domain-integrity@v1
+  if: always()
+  with:
+    working-directory: packages/billing
+    category: domain-integrity/billing
+    baseline: known findings.json
+```
+
+`args` is not shell syntax: blank lines are ignored, and shell quoting or expansion is not applied. Use the dedicated inputs for project, config and baseline. The Action owns the SARIF format and does not accept `--format`, `--`, help/version flags or `--update-baseline` through `args`.
+
+The step exposes `exit-code` (`0` for success, `1` for new error findings, `2` for a failed check) and `sarif-file`, a path relative to the GitHub workspace. The default category writes `domain-integrity.sarif` in the selected directory; different categories produce different filenames even in the same directory. The upload is skipped on exit `2` or when no valid report is available, so code scanning does not close alerts based on a failed analysis.
 
 ## The declaration
 
