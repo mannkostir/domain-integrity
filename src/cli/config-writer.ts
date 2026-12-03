@@ -146,9 +146,7 @@ export const recordBaseClasses = (
   const quoteKind = quoteKindIn(file);
   const config = configObject(file, configName);
   const group = aggregatesGroup(config, configName);
-  const listed =
-    arrayInitializer(group === undefined ? undefined : propertyNamed(group, 'baseClasses'), 'aggregates.baseClasses', configName) ??
-    arrayInitializer(propertyNamed(config, 'aggregateBaseClasses'), 'aggregateBaseClasses', configName);
+  const listed = arrayInitializer(group === undefined ? undefined : propertyNamed(group, 'baseClasses'), 'aggregates.baseClasses', configName);
   if (listed !== undefined) {
     appendMissingNames(listed, names, quoteKind);
     return;

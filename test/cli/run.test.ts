@@ -159,7 +159,7 @@ const WARNING_ONLY_PROJECT = {
   ),
   'domain.config.ts': TICKET_PROJECT['domain.config.ts'].replace(
     '{ terminal: [TicketStatus.closed] }',
-    '{ terminal: [TicketStatus.closed], transitions: { close: [TicketStatus.open, TicketStatus.closed] } }',
+    '{ terminal: [TicketStatus.closed], transitions: { close: { from: [TicketStatus.open, TicketStatus.closed] } } }',
   ),
 };
 

@@ -88,7 +88,7 @@ export default defineDomain({
 import { defineDomain, lifecycle } from 'domain-integrity';
 import { Order, OrderStatus } from './src/order';
 export default defineDomain({
-  lifecycles: [lifecycle(Order, { states: { status: { terminal: [OrderStatus.cancelled], transitions: { reopen: [] } } } })],
+  lifecycles: [lifecycle(Order, { states: { status: { terminal: [OrderStatus.cancelled], transitions: { reopen: { from: [] } } } } })],
 });
 `),
     ).toThrow(/Type errors in domain.config.ts/);
@@ -201,7 +201,7 @@ export default defineDomain({
       read(`
 import { defineDomain } from 'domain-integrity';
 const name = 'Base' as string;
-export default defineDomain({ aggregateBaseClasses: [name] });
+export default defineDomain({ aggregates: { baseClasses: [name] } });
 `),
     ).toThrow(ConfigError);
   });
@@ -209,7 +209,7 @@ export default defineDomain({ aggregateBaseClasses: [name] });
   it('reads inertDecorators', () => {
     const { declaration } = read(`
 import { defineDomain } from 'domain-integrity';
-export default defineDomain({ inertDecorators: ['Audited'] });
+export default defineDomain({ inert: { decorators: ['Audited'] } });
 `);
 
     expect(declaration.inertDecorators).toEqual(['Audited']);
@@ -220,7 +220,7 @@ export default defineDomain({ inertDecorators: ['Audited'] });
       read(`
 import { defineDomain } from 'domain-integrity';
 const name = 'Audited' as string;
-export default defineDomain({ inertDecorators: [name] });
+export default defineDomain({ inert: { decorators: [name] } });
 `),
     ).toThrow(/expected a string literal/);
   });
@@ -230,7 +230,7 @@ export default defineDomain({ inertDecorators: [name] });
       read(`
 import { defineDomain } from 'domain-integrity';
 const names = ['Audited'];
-export default defineDomain({ inertDecorators: names });
+export default defineDomain({ inert: { decorators: names } });
 `),
     ).toThrow(/domain.config.ts:4 expected an array literal/);
   });
@@ -238,7 +238,7 @@ export default defineDomain({ inertDecorators: names });
   it('reads inertMembers', () => {
     const { declaration } = read(`
 import { defineDomain } from 'domain-integrity';
-export default defineDomain({ inertMembers: ['id', 'clearDomainEvents'] });
+export default defineDomain({ inert: { members: ['id', 'clearDomainEvents'] } });
 `);
 
     expect(declaration.inertMembers).toEqual(['id', 'clearDomainEvents']);
@@ -249,7 +249,7 @@ export default defineDomain({ inertMembers: ['id', 'clearDomainEvents'] });
       read(`
 import { defineDomain } from 'domain-integrity';
 const name = 'id' as string;
-export default defineDomain({ inertMembers: [name] });
+export default defineDomain({ inert: { members: [name] } });
 `),
     ).toThrow(/expected a string literal/);
   });
@@ -259,7 +259,7 @@ export default defineDomain({ inertMembers: [name] });
       read(`
 import { defineDomain } from 'domain-integrity';
 const names = ['id'];
-export default defineDomain({ inertMembers: names });
+export default defineDomain({ inert: { members: names } });
 `),
     ).toThrow(/domain.config.ts:4 expected an array literal/);
   });
@@ -276,7 +276,7 @@ export default defineDomain({});
   it('reads reportTestFileMutations', () => {
     const { declaration } = read(`
 import { defineDomain } from 'domain-integrity';
-export default defineDomain({ reportTestFileMutations: true });
+export default defineDomain({ rules: { 'outside-mutation': { testFiles: true } } });
 `);
 
     expect(declaration.reportTestFileMutations).toBe(true);
@@ -287,16 +287,16 @@ export default defineDomain({ reportTestFileMutations: true });
       read(`
 import { defineDomain } from 'domain-integrity';
 const report = true as boolean;
-export default defineDomain({ reportTestFileMutations: report });
+export default defineDomain({ rules: { 'outside-mutation': { testFiles: report } } });
 `),
-    ).toThrow(/domain.config.ts:4 "reportTestFileMutations" must be true or false/);
+    ).toThrow(/domain.config.ts:4 "rules\['outside-mutation'\]\.testFiles" must be true or false/);
   });
 
   it('rejects a computed reportTestFileMutations with a ConfigError', () => {
     expect(() =>
       read(`
 import { defineDomain } from 'domain-integrity';
-export default defineDomain({ reportTestFileMutations: Boolean(1) });
+export default defineDomain({ rules: { 'outside-mutation': { testFiles: Boolean(1) } } });
 `),
     ).toThrow(ConfigError);
   });
@@ -304,7 +304,7 @@ export default defineDomain({ reportTestFileMutations: Boolean(1) });
   it('reads inertEventMethods listed in eventMethods', () => {
     const { declaration } = read(`
 import { defineDomain } from 'domain-integrity';
-export default defineDomain({ eventMethods: ['record'], inertEventMethods: ['record'] });
+export default defineDomain({ events: { raiseMethods: ['record'] }, inert: { raiseMethods: ['record'] } });
 `);
 
     expect(declaration.inertEventMethods).toEqual(['record']);
@@ -313,7 +313,7 @@ export default defineDomain({ eventMethods: ['record'], inertEventMethods: ['rec
   it('accepts inertEventMethods from the default eventMethods', () => {
     const { declaration } = read(`
 import { defineDomain } from 'domain-integrity';
-export default defineDomain({ inertEventMethods: ['addDomainEvent'] });
+export default defineDomain({ inert: { raiseMethods: ['addDomainEvent'] } });
 `);
 
     expect(declaration.inertEventMethods).toEqual(['addDomainEvent']);
@@ -323,7 +323,7 @@ export default defineDomain({ inertEventMethods: ['addDomainEvent'] });
     expect(() =>
       read(`
 import { defineDomain } from 'domain-integrity';
-export default defineDomain({ eventMethods: ['apply'], inertEventMethods: ['addDomainEvent'] });
+export default defineDomain({ events: { raiseMethods: ['apply'] }, inert: { raiseMethods: ['addDomainEvent'] } });
 `),
     ).toThrow('"inert.raiseMethods" lists "addDomainEvent", which is not in "events.raiseMethods".');
   });
@@ -332,7 +332,7 @@ export default defineDomain({ eventMethods: ['apply'], inertEventMethods: ['addD
     expect(() =>
       read(`
 import { defineDomain } from 'domain-integrity';
-export default defineDomain({ inertEventMethods: ['addDomainEvents'] });
+export default defineDomain({ inert: { raiseMethods: ['addDomainEvents'] } });
 `),
     ).toThrow(ConfigError);
   });
@@ -342,7 +342,7 @@ export default defineDomain({ inertEventMethods: ['addDomainEvents'] });
       read(`
 import { defineDomain } from 'domain-integrity';
 const name = 'addDomainEvent' as string;
-export default defineDomain({ inertEventMethods: [name] });
+export default defineDomain({ inert: { raiseMethods: [name] } });
 `),
     ).toThrow(/expected a string literal/);
   });
@@ -480,60 +480,15 @@ describe('renamed options', () => {
   it.each(RENAMED)('reads %s from its grouped name without a deprecation', (field, option) => {
     const reading = read(configSetting(nested(option.current, "['addEvent']")));
 
-    expect({ value: reading.declaration[field as keyof typeof RENAMED_OPTIONS], deprecations: reading.deprecations }).toEqual({
-      value: ['addEvent'],
-      deprecations: [],
-    });
+    expect(reading.declaration[field as keyof typeof RENAMED_OPTIONS]).toEqual(['addEvent']);
   });
 
-  it.each(RENAMED)('reads %s from its old name with a deprecation', (field, option) => {
-    const reading = read(configSetting(nested(option.old, "['addEvent']")));
-
-    expect({ value: reading.declaration[field as keyof typeof RENAMED_OPTIONS], deprecations: reading.deprecations }).toEqual({
-      value: ['addEvent'],
-      deprecations: [{ line: 3, old: optionPath(option.old), replacement: optionPath(option.current) }],
-    });
-  });
-
-  it.each(RENAMED)('rejects %s set under both its old and grouped names at the lines of their keys', (_field, option) => {
+  it.each(RENAMED)('rejects %s alongside its replacement', (_field, option) => {
     const setting = (path: OptionPath): string => nested(path, "['addEvent']").replace(": ['addEvent']", ":\n    ['addEvent']");
 
     expect(() => read(configSetting(`${setting(option.old)},\n  ${setting(option.current)}`))).toThrow(
-      `domain.config.ts:3 sets "${optionPath(option.old)}" and domain.config.ts:5 sets "${optionPath(option.current)}". Keep only "${optionPath(option.current)}".`,
+      `domain.config.ts:3 "${optionPath(option.old)}" was removed; use "${optionPath(option.current)}".`,
     );
-  });
-
-  it.each(RENAMED)('reports the line of the %s key when its value starts on the next line', (_field, option) => {
-    const reading = read(configSetting(nested(option.old, "['addEvent']").replace(": ['addEvent']", ":\n    ['addEvent']")));
-
-    expect(reading.deprecations.map((deprecation) => deprecation.line)).toEqual([3]);
-  });
-
-  it('reports the line of the method key when a bare transitions array starts on the next line', () => {
-    const reading = read(`import { defineDomain, lifecycle } from 'domain-integrity';
-import { Order, OrderStatus } from './src/order';
-export default defineDomain({
-  lifecycles: [lifecycle(Order, { states: { status: { terminal: [OrderStatus.cancelled], transitions: {
-    cancel:
-      [OrderStatus.pending] } } } })],
-});
-`);
-
-    expect(reading.deprecations.map((deprecation) => deprecation.line)).toEqual([5]);
-  });
-
-  it('orders deprecations by line when old names are set against the reading order', () => {
-    const reading = read(`import { defineDomain } from 'domain-integrity';
-export default defineDomain({
-  inertMembers: ['id'],
-  aggregateBaseClasses: ['AggregateRoot'],
-});
-`);
-
-    expect(reading.deprecations.map(({ line, old }) => ({ line, old }))).toEqual([
-      { line: 3, old: 'inertMembers' },
-      { line: 4, old: 'aggregateBaseClasses' },
-    ]);
   });
 
   it('names the grouped options when inert raise methods are not raise methods', () => {
@@ -567,12 +522,6 @@ describe('rules', () => {
     expect(read(configSetting("rules: { 'outside-mutation': 'warning' }")).declaration.reportTestFileMutations).toBe(false);
   });
 
-  it('deprecates reportTestFileMutations', () => {
-    expect(read(configSetting('reportTestFileMutations: true')).deprecations).toEqual([
-      { line: 3, old: 'reportTestFileMutations', replacement: "rules['outside-mutation'].testFiles" },
-    ]);
-  });
-
   it('rejects reportTestFileMutations next to testFiles', () => {
     expect(() =>
       read(`import { defineDomain } from 'domain-integrity';
@@ -581,7 +530,7 @@ export default defineDomain({
   rules: { 'outside-mutation': { testFiles: true } },
 });
 `),
-    ).toThrow(`Keep only "rules['outside-mutation'].testFiles".`);
+    ).toThrow(`"reportTestFileMutations" was removed; use "rules['outside-mutation'].testFiles".`);
   });
 
   it('rejects a testFiles that is not a boolean literal', () => {
@@ -653,21 +602,10 @@ describe('transitions', () => {
     expect(order?.fields[0]?.transitions).toEqual(new Map([['cancel', ['PENDING']]]));
   });
 
-  it('reads a bare array as the same source states', () => {
-    const fromObject = read(ORDER_TRANSITIONS('{ from: [OrderStatus.pending] }')).declaration.lifecycles[0]?.fields;
-    const fromArray = read(ORDER_TRANSITIONS('[OrderStatus.pending]')).declaration.lifecycles[0]?.fields;
-
-    expect(fromArray).toEqual(fromObject);
-  });
-
-  it('deprecates a bare array', () => {
-    expect(read(ORDER_TRANSITIONS('[OrderStatus.pending]')).deprecations).toEqual([
-      { line: 5, old: 'transitions.cancel: [...]', replacement: 'transitions.cancel: { from: [...] }' },
-    ]);
-  });
-
-  it('does not deprecate from', () => {
-    expect(read(ORDER_TRANSITIONS('{ from: [OrderStatus.pending] }')).deprecations).toEqual([]);
+  it('points to the method key when the bare array starts on the next line', () => {
+    expect(() => read(ORDER_TRANSITIONS('\n      [OrderStatus.pending]'))).toThrow(
+      'domain.config.ts:5 "transitions.cancel" must be an object; use "transitions.cancel: { from: [...] }".',
+    );
   });
 });
 
@@ -690,7 +628,7 @@ describe('config diagnostics', () => {
 
   it('names the config when two names of one option are set', () => {
     expect(() => readAs('configs/domain.config.ts', configSetting("aggregateBaseClasses: ['A'],\n  aggregates: { baseClasses: ['B'] }"))).toThrow(
-      new ConfigError('configs/domain.config.ts:3 sets "aggregateBaseClasses" and configs/domain.config.ts:4 sets "aggregates.baseClasses". Keep only "aggregates.baseClasses".'),
+      new ConfigError('configs/domain.config.ts:3 "aggregateBaseClasses" was removed; use "aggregates.baseClasses".'),
     );
   });
 
@@ -724,7 +662,7 @@ const BAD_CONFIGS: readonly (readonly [string, string, CompilerOptions, string])
     'two names of one option',
     configSetting("aggregateBaseClasses: ['A'],\n  aggregates: { baseClasses: ['B'] }"),
     {},
-    `${NAMED}:3 sets "aggregateBaseClasses" and ${NAMED}:4 sets "aggregates.baseClasses". Keep only "aggregates.baseClasses".`,
+    `${NAMED}:3 "aggregateBaseClasses" was removed; use "aggregates.baseClasses".`,
   ],
   [
     'an unknown rule',
