@@ -1,6 +1,15 @@
 name: domain-integrity
 description: Check that aggregate lifecycles match their declared intent.
+branding:
+  icon: check-circle
+  color: blue
 inputs:
+  version:
+    description: npm version, major or dist-tag (defaults to the action's major)
+    default: ''
+  working-directory:
+    description: Directory under the workspace in which to run check
+    default: '.'
   project:
     description: Path to tsconfig.json
     default: tsconfig.json
@@ -13,12 +22,18 @@ inputs:
   upload:
     description: Upload the SARIF report to code scanning
     default: 'true'
+  category:
+    description: Code scanning category for the SARIF upload
+    default: domain-integrity
+  args:
+    description: Extra check arguments, one literal argument per line
+    default: ''
 outputs:
   exit-code:
     description: Exit code of domain-integrity check
     value: ${{ steps.check.outputs.code }}
   sarif-file:
-    description: Path to the SARIF report
+    description: Workspace-relative path to the SARIF report
     value: ${{ steps.check.outputs.sarif-file }}
 runs:
   using: composite
@@ -26,23 +41,20 @@ runs:
     - id: check
       shell: bash
       env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         INPUT_PROJECT: ${{ inputs.project }}
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_BASELINE: ${{ inputs.baseline }}
-      run: |
-        set +e
-        baseline_args=()
-        if [ -n "$INPUT_BASELINE" ]; then baseline_args=(--baseline "$INPUT_BASELINE"); fi
-        npx --yes domain-integrity@0 check --project "$INPUT_PROJECT" --config "$INPUT_CONFIG" "${baseline_args[@]}" --format sarif > domain-integrity.sarif
-        code=$?
-        echo "code=$code" >> "$GITHUB_OUTPUT"
-        echo "sarif-file=domain-integrity.sarif" >> "$GITHUB_OUTPUT"
-        if [ -s domain-integrity.sarif ]; then echo "sarif=true" >> "$GITHUB_OUTPUT"; else echo "sarif=false" >> "$GITHUB_OUTPUT"; fi
+        INPUT_CATEGORY: ${{ inputs.category }}
+        INPUT_ARGS: ${{ inputs.args }}
+      run: bash "$ACTION_PATH/scripts/check-action.sh"
     - uses: github/codeql-action/upload-sarif@24c54180a607b1449ed407dd24f251e4e9147c8d
       if: always() && inputs.upload == 'true' && steps.check.outputs.sarif == 'true' && steps.check.outputs.code != '2'
       with:
-        sarif_file: domain-integrity.sarif
-        category: domain-integrity
+        sarif_file: ${{ steps.check.outputs.sarif-file }}
+        category: ${{ inputs.category }}
     - if: always()
       shell: bash
       env:

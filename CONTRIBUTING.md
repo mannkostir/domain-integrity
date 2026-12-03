@@ -49,7 +49,9 @@ npm run test:pack
 
 `npm run test:coverage` runs the suite with V8 coverage over `src/` and fails when coverage drops below the thresholds in `vitest.config.ts`.
 
-CI runs lint, typecheck, the tests and the build on Ubuntu, Windows and macOS, each with Node 22 and 24; the Ubuntu and Node 24 job runs the tests through `npm run test:coverage`, so the thresholds apply there. `npm run test:pack` runs on Ubuntu with Node 22 and 24. CI also runs the repository's GitHub Action, `action.yml`, against `test/fixtures/outside-spec` and expects exit code `1` and a non-empty SARIF report, so a change to that fixture or to the exit codes breaks CI.
+CI runs lint, typecheck, the tests and the build on Ubuntu, Windows and macOS, each with Node 22 and 24; the Ubuntu and Node 24 job runs the tests through `npm run test:coverage`, so the thresholds apply there. `npm run test:pack` runs on Ubuntu with Node 22 and 24. The Action job tests the packed CLI from the checkout in separate directories for a failing run, a clean run and a baselined run. It checks exit codes, workspace-relative report paths and SARIF results without uploading to code scanning.
+
+Publishing a GitHub Release stages the npm package; it does not move an Action major tag. Approve the staged stable publication on npm, verify that `latest` is the exact release, and obtain authorization for promotion. Then manually run the release workflow on `main` with the stable release tag, such as `v1.0.0`. The promotion checks the published GitHub release, tagged package version and npm `latest` before moving that major tag only. Do not promote a prerelease.
 
 ## Tests
 

@@ -39,26 +39,127 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          path: repo
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - id: check
-        uses: ./repo
+      - run: npm ci
+      - run: npm run build
+      - id: prepare
+        shell: bash
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          tarball=$(npm pack --silent --pack-destination "$RUNNER_TEMP")
+          mkdir -p smoke
+          npm install --prefix smoke --no-audit --no-fund "$RUNNER_TEMP/$tarball"
+          cp -R test/fixtures/outside-spec smoke/failing
+          mkdir -p smoke/clean/src
+          cp test/fixtures/outside-spec/{tsconfig.json,domain.config.ts} smoke/clean/
+          cp test/fixtures/outside-spec/src/aggregate-root.ts smoke/clean/src/
+          cat > smoke/clean/src/invitation.ts <<'EOF'
+          import { AggregateRoot } from './aggregate-root';
+
+          export class Invitation extends AggregateRoot {
+            status: 'pending' | 'accepted' | 'rejected' = 'pending';
+
+            accept(): void {
+              if (this.status === 'pending') this.status = 'accepted';
+            }
+
+            reject(): void {
+              if (this.status === 'pending') this.status = 'rejected';
+            }
+          }
+          EOF
+          cp -R test/fixtures/outside-spec smoke/baselined
+          (cd smoke/baselined && ../node_modules/.bin/domain-integrity check --update-baseline --baseline 'known findings.json')
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - id: failing
+        uses: ./
         continue-on-error: true
         with:
-          project: repo/test/fixtures/outside-spec/tsconfig.json
-          config: repo/test/fixtures/outside-spec/domain.config.ts
+          version: ${{ steps.prepare.outputs.version }}
+          working-directory: smoke/failing
+          category: domain-integrity/failing
+          upload: 'false'
+      - id: second_category
+        uses: ./
+        continue-on-error: true
+        with:
+          version: ${{ steps.prepare.outputs.version }}
+          working-directory: smoke/failing
+          category: domain-integrity/second
+          upload: 'false'
+      - id: clean
+        uses: ./
+        with:
+          version: ${{ steps.prepare.outputs.version }}
+          working-directory: smoke/clean
+          category: domain-integrity/clean
+          upload: 'false'
+      - id: baselined
+        uses: ./
+        with:
+          version: ${{ steps.prepare.outputs.version }}
+          working-directory: smoke/baselined
+          category: domain-integrity/baselined
+          baseline: known findings.json
+          args: --show-known
+          upload: 'false'
+      - id: invalid
+        uses: ./
+        continue-on-error: true
+        with:
+          version: ${{ steps.prepare.outputs.version }}
+          working-directory: smoke/failing
+          args: --format=json
           upload: 'false'
       - shell: bash
         env:
-          EXIT_CODE: ${{ steps.check.outputs.exit-code }}
-          SARIF_FILE: ${{ steps.check.outputs.sarif-file }}
+          FAILING_OUTCOME: ${{ steps.failing.outcome }}
+          FAILING_CODE: ${{ steps.failing.outputs.exit-code }}
+          FAILING_SARIF: ${{ steps.failing.outputs.sarif-file }}
+          SECOND_CODE: ${{ steps.second_category.outputs.exit-code }}
+          SECOND_SARIF: ${{ steps.second_category.outputs.sarif-file }}
+          CLEAN_CODE: ${{ steps.clean.outputs.exit-code }}
+          CLEAN_SARIF: ${{ steps.clean.outputs.sarif-file }}
+          BASELINED_CODE: ${{ steps.baselined.outputs.exit-code }}
+          BASELINED_SARIF: ${{ steps.baselined.outputs.sarif-file }}
+          INVALID_OUTCOME: ${{ steps.invalid.outcome }}
+          INVALID_CODE: ${{ steps.invalid.outputs.exit-code }}
+          INVALID_SARIF: ${{ steps.invalid.outputs.sarif-file }}
+          PACKAGE_VERSION: ${{ steps.prepare.outputs.version }}
         run: |
-          test "$EXIT_CODE" = 1
-          test -s "$SARIF_FILE"
-          node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (s.version !== "2.1.0" || s.runs[0].results.length === 0) process.exit(1)' "$SARIF_FILE"
+          test "$FAILING_OUTCOME" = failure
+          test "$FAILING_CODE" = 1
+          test "$SECOND_CODE" = 1
+          test "$CLEAN_CODE" = 0
+          test "$BASELINED_CODE" = 0
+          test "$INVALID_OUTCOME" = failure
+          test "$INVALID_CODE" = 2
+          test -z "$INVALID_SARIF"
+          test "$FAILING_SARIF" != "$SECOND_SARIF"
+          cmp "$FAILING_SARIF" "$SECOND_SARIF"
+          [[ "$FAILING_SARIF" == smoke/failing/domain-integrity.*.sarif ]]
+          [[ "$SECOND_SARIF" == smoke/failing/domain-integrity.*.sarif ]]
+          [[ "$CLEAN_SARIF" == smoke/clean/domain-integrity.*.sarif ]]
+          [[ "$BASELINED_SARIF" == smoke/baselined/domain-integrity.*.sarif ]]
+          node -e '
+            const assert = require("node:assert/strict");
+            const fs = require("node:fs");
+            const results = (file) => {
+              const sarif = JSON.parse(fs.readFileSync(file, "utf8"));
+              assert.equal(sarif.version, "2.1.0");
+              assert.equal(sarif.runs[0].tool.driver.version, process.env.PACKAGE_VERSION);
+              return sarif.runs[0].results;
+            };
+            const failing = results(process.env.FAILING_SARIF);
+            assert.ok(failing.length > 0);
+            assert.ok(failing.every((result) => result.locations[0].physicalLocation.artifactLocation.uri.startsWith("smoke/failing/")));
+            assert.equal(results(process.env.CLEAN_SARIF).length, 0);
+            const baselined = results(process.env.BASELINED_SARIF);
+            assert.equal(baselined.length, failing.length);
+            assert.ok(baselined.every((result) => result.suppressions?.some(({ kind }) => kind === "external")));
+          '
   package:
     runs-on: ubuntu-latest
     strategy:
