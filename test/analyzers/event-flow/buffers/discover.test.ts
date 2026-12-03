@@ -184,7 +184,7 @@ describe('undispatchedBuffers', () => {
     const payment = `import { Entity } from './entity';\n${PAYMENT.replace('export class Payment', '@Entity() export class Payment')}`;
     const sources = { '/app/src/entity.ts': entity, '/app/src/payment.ts': payment };
 
-    expect(buffersOf(booking(sources), "defineDomain({ inertDecorators: ['Entity'] })")).toEqual([BOOKING_BUFFER]);
+    expect(buffersOf(booking(sources), "defineDomain({ inert: { decorators: ['Entity'] } })")).toEqual([BOOKING_BUFFER]);
   });
 
   it('stays silent when the buffer field carries a TypeORM decorator', () => {
@@ -195,7 +195,7 @@ describe('undispatchedBuffers', () => {
   });
 
   it('stays silent when no event methods are configured', () => {
-    expect(buffersOf(booking(), 'defineDomain({ eventMethods: [] })')).toEqual([]);
+    expect(buffersOf(booking(), 'defineDomain({ events: { raiseMethods: [] } })')).toEqual([]);
   });
 
   it('reports independent roots separately with their own raisers', () => {

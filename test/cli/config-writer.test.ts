@@ -39,11 +39,11 @@ describe('recordBaseClasses', () => {
 
   it('names the config file by the given path when its deprecated base classes are not an array literal', () => {
     const file = nestedConfigFile(
-      "import { defineDomain } from 'domain-integrity';\nconst baseClasses = ['A'];\nexport default defineDomain({ aggregateBaseClasses: baseClasses });\n",
+      "import { defineDomain } from 'domain-integrity';\nconst baseClasses = ['A'];\nexport default defineDomain({ aggregates: { baseClasses: baseClasses } });\n",
     );
 
     expect(() => recordBaseClasses(file, 'configs/my.config.ts', ['Model'], [])).toThrow(
-      new ConfigError('"aggregateBaseClasses" in configs/my.config.ts must be an array literal.'),
+      new ConfigError('"aggregates.baseClasses" in configs/my.config.ts must be an array literal.'),
     );
   });
 });

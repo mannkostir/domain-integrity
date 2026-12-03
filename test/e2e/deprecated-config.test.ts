@@ -13,7 +13,7 @@ export default defineDomain({
 const OLD_CONFIG = config("eventMethods: ['addEvent']", '[TicketStatus.open]');
 const NEW_CONFIG = config("events: { raiseMethods: ['addEvent'] }", '{ from: [TicketStatus.open] }');
 
-const EVENT_METHODS_WARNING = 'warning: domain.config.ts:4 "eventMethods" is deprecated; use "events.raiseMethods". Old names stop working in 1.0.\n';
+const EVENT_METHODS_REMOVED = 'domain.config.ts:4 "eventMethods" was removed; use "events.raiseMethods".';
 
 const runIn = async (files: Readonly<Record<string, string>>, args: readonly string[]) => {
   const { io, stdout, stderr } = captureIo(writeProject(files));
@@ -22,62 +22,44 @@ const runIn = async (files: Readonly<Record<string, string>>, args: readonly str
 };
 
 describe('a config that uses old option names', () => {
-  it('warns on check', async () => {
-    const { stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': OLD_CONFIG }, ['check']);
+  it.each([
+    ['aggregateBaseClasses', '[]', 'aggregates.baseClasses'],
+    ['auditFields', '[]', 'aggregates.auditFields'],
+    ['eventMethods', '[]', 'events.raiseMethods'],
+    ['inertDecorators', '[]', 'inert.decorators'],
+    ['inertEventMethods', '[]', 'inert.raiseMethods'],
+    ['inertMembers', '[]', 'inert.members'],
+    ['reportTestFileMutations', 'true', "rules['outside-mutation'].testFiles"],
+  ])('rejects %s and points to its replacement', async (name, value, replacement) => {
+    const source = config(`'${name}': ${value}`, '{ from: [TicketStatus.open] }');
+    const { code, stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': source }, ['check']);
 
-    expect(stderr).toContain(EVENT_METHODS_WARNING);
+    expect({ code, migration: stderr.includes(`"${name}" was removed; use "${replacement}"`) }).toEqual({ code: 2, migration: true });
   });
 
-  it('warns about a bare transitions array', async () => {
-    const { stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': OLD_CONFIG }, ['check']);
+  it('rejects a bare transitions array with migration guidance', async () => {
+    const source = config("events: { raiseMethods: ['addEvent'] }", '[TicketStatus.open]');
+    const { code, stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': source }, ['check']);
 
-    expect(stderr).toContain('warning: domain.config.ts:5 "transitions.close: [...]" is deprecated; use "transitions.close: { from: [...] }". Old names stop working in 1.0.\n');
+    expect({ code, migration: stderr.includes('use "transitions.close: { from: [...] }"') }).toEqual({ code: 2, migration: true });
   });
 
-  it('reports the same findings and exit code as the grouped config', async () => {
-    const old = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': OLD_CONFIG }, ['check', '--format', 'json']);
-    const grouped = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': NEW_CONFIG }, ['check', '--format', 'json']);
+  it('names the replacement for a computed literal legacy key', async () => {
+    const source = config("['eventMethods']: ['addEvent']", '{ from: [TicketStatus.open] }');
+    const { code, stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': source }, ['check']);
 
-    expect({ code: old.code, stdout: old.stdout }).toEqual({ code: grouped.code, stdout: grouped.stdout });
+    expect({ code, migration: stderr.includes(EVENT_METHODS_REMOVED) }).toEqual({ code: 2, migration: true });
   });
 
-  it('does not warn for the grouped config', async () => {
-    const { stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': NEW_CONFIG }, ['check']);
+  it('accepts the migrated config and still reports the finding', async () => {
+    const { code, stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': NEW_CONFIG }, ['check']);
 
-    expect(stderr).not.toContain('deprecated');
+    expect({ code, stderr }).toEqual({ code: 1, stderr: '' });
   });
 
-  it('warns on show', async () => {
-    const { stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': OLD_CONFIG }, ['show']);
+  it.each([['show'], ['context'], ['init', '--yes'], ['init', '--yes', '--base-class', 'Model']])('rejects legacy options via %s', async (...args) => {
+    const { code, stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': OLD_CONFIG }, args);
 
-    expect(stderr).toContain(EVENT_METHODS_WARNING);
-  });
-
-  it('warns on context', async () => {
-    const { stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': OLD_CONFIG }, ['context']);
-
-    expect(stderr).toContain(EVENT_METHODS_WARNING);
-  });
-
-  it('warns once on init', async () => {
-    const { stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': OLD_CONFIG }, ['init', '--yes']);
-
-    expect(stderr.split(EVENT_METHODS_WARNING).length - 1).toBe(1);
-  });
-
-  it('warns once at the original line when init also records a base class', async () => {
-    const { stderr } = await runIn({ ...TICKET_SOURCES, 'domain.config.ts': OLD_CONFIG }, ['init', '--yes', '--base-class', 'Model']);
-
-    expect({
-      atOriginalLine: stderr.split(EVENT_METHODS_WARNING).length - 1,
-      anyLine: stderr.split('"eventMethods" is deprecated').length - 1,
-    }).toEqual({ atOriginalLine: 1, anyLine: 1 });
-  });
-
-  it('still warns when no aggregates are found', async () => {
-    const emptyConfig = "import { defineDomain } from 'domain-integrity';\nexport default defineDomain({\n  lifecycles: [],\n  eventMethods: ['addEvent'],\n});\n";
-    const { code, stderr } = await runIn({ 'src/empty.ts': 'export const nothing = 1;\n', 'domain.config.ts': emptyConfig }, ['check']);
-
-    expect({ code, warned: stderr.includes(EVENT_METHODS_WARNING) }).toEqual({ code: 2, warned: true });
+    expect({ code, migration: stderr.includes(EVENT_METHODS_REMOVED) }).toEqual({ code: 2, migration: true });
   });
 });

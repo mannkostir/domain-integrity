@@ -6,7 +6,6 @@ import { ProjectError } from '../engine/errors';
 import { analysedSourceFiles, configSourceFile, loadProject, loadedSourceFiles } from '../engine/project';
 import { readDeclaration } from '../engine/read-config';
 import { toPosixRelative } from '../engine/path';
-import { reportDeprecations } from './deprecations';
 import { Io, Paths } from './io';
 
 export type Session =
@@ -55,8 +54,7 @@ export const openSession = (paths: Paths, analyzers: readonly AnalyzerRun[], io:
   const project = loadProject(paths.tsconfig, paths.config, io.cwd);
   const configFile = configSourceFile(project, paths.config, io.cwd);
   const config = toPosixRelative(io.cwd, paths.config);
-  const { declaration, deprecations } = readDeclaration(configFile, config);
-  reportDeprecations(deprecations, config, io);
+  const { declaration } = readDeclaration(configFile, config);
   const files = analysedSourceFiles(project, configFile);
   const results = runAnalyzers({ declaration, files, projectRoot: paths.projectRoot, repositoryRoot: paths.repositoryRoot, configFile }, analyzers);
   const scope = runScope(results.map((result) => result.scope));

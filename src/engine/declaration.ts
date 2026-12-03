@@ -62,6 +62,4 @@ export const DEFAULT_DECLARATION: DomainDeclaration = {
   suppressions: [],
 };
 
-export type Deprecation = { readonly line: number; readonly old: string; readonly replacement: string };
-
-export type ConfigReading = { readonly declaration: DomainDeclaration; readonly deprecations: readonly Deprecation[] };
+export type ConfigReading = { readonly declaration: DomainDeclaration };

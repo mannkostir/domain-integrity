@@ -720,7 +720,7 @@ Lifecycle declarations and the other options:
 
 ### Migrating from 0.2
 
-The old names still work and print a `warning:` line on stderr naming the replacement. They stop working in 1.0. Setting an old name and its new one together exits `2`.
+Starting in 1.0, the forms in the Old column are rejected with exit code `2` and a migration message, even if the new form is also present. Use the replacements below before upgrading. The `terminal` and `from` arrays are still supported.
 
 | Old | New |
 |---|---|
@@ -966,7 +966,7 @@ Some code keeps a rule silent:
 
 **Findings.** New rules and analysis improvements that add, remove or change findings ship in minor releases unless they also break the public contract. The same code can therefore fail `check` after a minor upgrade even when its config and baseline still load. Pin an exact version in CI, commit the lockfile and [baseline known findings](#adopt-it-in-an-existing-codebase). Review the finding diff on upgrade before refreshing the baseline; regenerating it accepts every current finding.
 
-**Deprecations.** The changelog and migration docs announce deprecated interfaces, their replacements and the planned removal release. Deprecated interfaces keep working until a release that permits breaking changes. For example, the [0.2 config forms](#migrating-from-02) warn on stderr and are scheduled for removal in `1.0`.
+**Deprecations.** The changelog and migration docs announce deprecated interfaces, their replacements and the planned removal release. Deprecated interfaces keep working until a release that permits breaking changes. For example, `1.0` removes the [0.2 config forms](#migrating-from-02).
 
 ### Compatibility
 
