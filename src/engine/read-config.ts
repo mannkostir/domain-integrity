@@ -18,11 +18,10 @@ import {
   DeclaredLifecycle,
   DeclaredSaga,
   DeclaredSuppression,
-  Deprecation,
 } from './declaration';
 import { ConfigError } from './errors';
 import { RULE_ANALYZERS, RuleId, RuleLevel } from '../finding';
-import { OptionPath, RENAMED_OPTIONS, RenamedOption, optionPath } from './renamed-options';
+import { OptionPath, RENAMED_OPTIONS, optionPath } from './renamed-options';
 import { SET, UNSET, literalToken } from './value-token';
 
 class ConfigLineError extends Error {
@@ -34,15 +33,7 @@ class ConfigLineError extends Error {
   }
 }
 
-class RenamedOptionConflictError extends Error {
-  constructor(
-    readonly option: RenamedOption,
-    readonly oldLine: number,
-    readonly currentLine: number,
-  ) {
-    super(`"${optionPath(option.old)}" at line ${oldLine} conflicts with "${optionPath(option.current)}" at line ${currentLine}`);
-  }
-}
+class RemovedConfigError extends ConfigLineError {}
 
 const unsupported = (node: Node, what: string): ConfigLineError =>
   new ConfigLineError(node.getStartLineNumber(), `${what}. Use literal objects, arrays and direct references.`);
@@ -136,10 +127,6 @@ const subsetOf = (names: readonly string[], allowed: readonly string[], option: 
   return names;
 };
 
-type Read<T> = { readonly value: T; readonly deprecations: readonly Deprecation[] };
-
-type Located = { readonly expression: Expression | undefined; readonly deprecations: readonly Deprecation[] };
-
 const valueAt = (object: ObjectLiteralExpression, [name, ...rest]: OptionPath, parent: OptionPath = []): Expression | undefined => {
   if (name === undefined) return undefined;
   const value = valueOf(object, name);
@@ -150,25 +137,23 @@ const valueAt = (object: ObjectLiteralExpression, [name, ...rest]: OptionPath, p
   return valueAt(value, rest, path);
 };
 
-const propertyLine = (value: Expression): number => value.getParentOrThrow().getStartLineNumber();
-
-const renamedValue = (config: ObjectLiteralExpression, option: RenamedOption): Located => {
-  const current = valueAt(config, option.current);
-  const old = valueAt(config, option.old);
-  if (old === undefined) return { expression: current, deprecations: [] };
-  if (current !== undefined) throw new RenamedOptionConflictError(option, propertyLine(old), propertyLine(current));
-  return {
-    expression: old,
-    deprecations: [{ line: propertyLine(old), old: optionPath(option.old), replacement: optionPath(option.current) }],
-  };
+const assertNoRemovedOptions = (config: ObjectLiteralExpression): void => {
+  for (const property of config.getProperties()) {
+    if (!Node.isPropertyAssignment(property) && !Node.isShorthandPropertyAssignment(property)) continue;
+    const key = property.getNameNode();
+    const name = Node.isComputedPropertyName(key) ? key.getExpression() : key;
+    const text = Node.isStringLiteral(name) ? name.getLiteralText() : Node.isIdentifier(name) && name === key ? name.getText() : undefined;
+    const option = Object.values(RENAMED_OPTIONS).find(({ old }) => old[0] === text);
+    if (option !== undefined) {
+      throw new RemovedConfigError(property.getStartLineNumber(), `"${optionPath(option.old)}" was removed; use "${optionPath(option.current)}".`);
+    }
+  }
 };
 
 type ListOption = Exclude<keyof typeof RENAMED_OPTIONS, 'reportTestFileMutations'>;
 
-const listOption = (config: ObjectLiteralExpression, name: ListOption): Read<readonly string[]> => {
-  const { expression, deprecations } = renamedValue(config, RENAMED_OPTIONS[name]);
-  return { value: stringList(expression, DEFAULT_DECLARATION[name]), deprecations };
-};
+const listOption = (config: ObjectLiteralExpression, name: ListOption): readonly string[] =>
+  stringList(valueAt(config, RENAMED_OPTIONS[name].current), DEFAULT_DECLARATION[name]);
 
 const valueToken = (expression: Expression): string => {
   if (Node.isStringLiteral(expression) && [SET, UNSET].includes(expression.getLiteralText())) {
@@ -182,32 +167,23 @@ const valueToken = (expression: Expression): string => {
 const tokens = (expression: Expression): readonly string[] =>
   Node.isArrayLiteralExpression(expression) ? expression.getElements().map(valueToken) : [valueToken(expression)];
 
-const transitionSources = (method: PropertyAssignment): Read<readonly string[]> => {
+const transitionSources = (method: PropertyAssignment): readonly string[] => {
   const spec = method.getInitializerOrThrow();
   const name = propertyName(method);
   if (!Node.isObjectLiteralExpression(spec)) {
-    return {
-      value: tokens(spec),
-      deprecations: [
-        { line: method.getStartLineNumber(), old: `transitions.${name}: [...]`, replacement: `transitions.${name}: { from: [...] }` },
-      ],
-    };
+    throw new RemovedConfigError(method.getStartLineNumber(), `"transitions.${name}" must be an object; use "transitions.${name}: { from: [...] }".`);
   }
   const from = valueOf(spec, 'from');
   if (from === undefined) throw unsupported(spec, `transitions.${name} needs "from"`);
-  return { value: tokens(from), deprecations: [] };
+  return tokens(from);
 };
 
-const readTransitions = (expression: Expression): Read<ReadonlyMap<string, readonly string[]>> => {
+const readTransitions = (expression: Expression): ReadonlyMap<string, readonly string[]> => {
   if (!Node.isObjectLiteralExpression(expression)) throw unsupported(expression, '"transitions" must be an object literal');
-  const methods = properties(expression).map((property) => ({ name: propertyName(property), sources: transitionSources(property) }));
-  return {
-    value: new Map(methods.map(({ name, sources }) => [name, sources.value])),
-    deprecations: methods.flatMap(({ sources }) => sources.deprecations),
-  };
+  return new Map(properties(expression).map((property) => [propertyName(property), transitionSources(property)]));
 };
 
-const readField = (field: PropertyAssignment): Read<DeclaredField> => {
+const readField = (field: PropertyAssignment): DeclaredField => {
   const spec = field.getInitializerOrThrow();
   if (!Node.isObjectLiteralExpression(spec)) throw unsupported(spec, 'a state field spec must be an object literal');
   const terminal = valueOf(spec, 'terminal');
@@ -215,13 +191,10 @@ const readField = (field: PropertyAssignment): Read<DeclaredField> => {
   const transitions = valueOf(spec, 'transitions');
   const read = transitions === undefined ? undefined : readTransitions(transitions);
   return {
-    value: {
-      name: propertyName(field),
-      terminal: tokens(terminal),
-      transitions: read?.value,
-      allowAfterTerminal: stringList(valueOf(spec, 'allowAfterTerminal'), []),
-    },
-    deprecations: read?.deprecations ?? [],
+    name: propertyName(field),
+    terminal: tokens(terminal),
+    transitions: read,
+    allowAfterTerminal: stringList(valueOf(spec, 'allowAfterTerminal'), []),
   };
 };
 
@@ -236,7 +209,7 @@ const targetClass = (call: CallExpression): ClassDeclaration => {
   return declaration;
 };
 
-const readLifecycle = (element: Expression): Read<DeclaredLifecycle> => {
+const readLifecycle = (element: Expression): DeclaredLifecycle => {
   const call = callNamed(element, 'lifecycle');
   if (!call) throw unsupported(element, 'each entry of "lifecycles" must be a lifecycle(...) call');
   const spec = objectArgument(call, 1);
@@ -244,12 +217,9 @@ const readLifecycle = (element: Expression): Read<DeclaredLifecycle> => {
   if (!Node.isObjectLiteralExpression(states)) throw unsupported(spec, '"states" must be an object literal');
   const fields = properties(states).map(readField);
   return {
-    value: {
-      target: targetClass(call),
-      fields: fields.map((field) => field.value),
-      allowAfterTerminal: stringList(valueOf(spec, 'allowAfterTerminal'), []),
-    },
-    deprecations: fields.flatMap((field) => field.deprecations),
+    target: targetClass(call),
+    fields,
+    allowAfterTerminal: stringList(valueOf(spec, 'allowAfterTerminal'), []),
   };
 };
 
@@ -365,15 +335,12 @@ const readSuppression = (element: Expression): DeclaredSuppression => {
   };
 };
 
-const byLine = (left: Deprecation, right: Deprecation): number => left.line - right.line;
-
 const defineDomainCall = (file: SourceFile): CallExpression | undefined =>
   callNamed(file.getExportAssignment((assignment) => !assignment.isExportEquals())?.getExpression(), 'defineDomain');
 
 const readDefineDomain = (call: CallExpression): ConfigReading => {
   const config = objectArgument(call, 0);
-  const lifecycles = valueOf(config, 'lifecycles');
-  const declaredLifecycles = lifecycles === undefined ? [] : arrayElements(lifecycles).map(readLifecycle);
+  assertNoRemovedOptions(config);
   const aggregateBaseClasses = listOption(config, 'aggregateBaseClasses');
   const auditFields = listOption(config, 'auditFields');
   const eventMethods = listOption(config, 'eventMethods');
@@ -381,60 +348,49 @@ const readDefineDomain = (call: CallExpression): ConfigReading => {
   const inertEventMethods = listOption(config, 'inertEventMethods');
   const inertMembers = listOption(config, 'inertMembers');
   const testFileOption = RENAMED_OPTIONS.reportTestFileMutations;
-  const testFiles = renamedValue(config, testFileOption);
-  const testFilesName = optionPath(testFiles.deprecations.length === 0 ? testFileOption.current : testFileOption.old);
+  const testFiles = valueAt(config, testFileOption.current);
+  const testFilesName = optionPath(testFileOption.current);
+  const lifecycles = valueOf(config, 'lifecycles');
   const suppressions = valueOf(config, 'suppressions');
-  const reads = [
-    aggregateBaseClasses,
-    auditFields,
-    eventMethods,
-    inertDecorators,
-    inertEventMethods,
-    inertMembers,
-    testFiles,
-    ...declaredLifecycles,
-  ];
   return {
     declaration: {
-      aggregateBaseClasses: aggregateBaseClasses.value,
-      auditFields: auditFields.value,
-      eventMethods: eventMethods.value,
-      inertDecorators: inertDecorators.value,
+      aggregateBaseClasses,
+      auditFields,
+      eventMethods,
+      inertDecorators,
       inertEventMethods: subsetOf(
-        inertEventMethods.value,
-        eventMethods.value,
+        inertEventMethods,
+        eventMethods,
         optionPath(RENAMED_OPTIONS.inertEventMethods.current),
         optionPath(RENAMED_OPTIONS.eventMethods.current),
       ),
-      inertMembers: inertMembers.value,
-      lifecycles: declaredLifecycles.map((read) => read.value),
-      reportTestFileMutations: booleanLiteral(testFiles.expression, testFilesName, DEFAULT_DECLARATION.reportTestFileMutations),
+      inertMembers,
+      lifecycles: lifecycles === undefined ? [] : arrayElements(lifecycles).map(readLifecycle),
+      reportTestFileMutations: booleanLiteral(testFiles, testFilesName, DEFAULT_DECLARATION.reportTestFileMutations),
       events: readEvents(config),
       rules: readRuleLevels(config),
       suppressions: suppressions === undefined ? [] : arrayElements(suppressions).map(readSuppression),
     },
-    deprecations: reads.flatMap((read) => read.deprecations).sort(byLine),
   };
 };
 
-const conflictMessage = ({ option, oldLine, currentLine }: RenamedOptionConflictError, configName: string): string =>
-  `${configName}:${oldLine} sets "${optionPath(option.old)}" and ${configName}:${currentLine} sets "${optionPath(option.current)}". Keep only "${optionPath(option.current)}".`;
-
 const namedIn = (configName: string, error: unknown): unknown => {
   if (error instanceof ConfigLineError) return new ConfigError(`${configName}:${error.line} ${error.detail}`);
-  if (error instanceof RenamedOptionConflictError) return new ConfigError(conflictMessage(error, configName));
   return error;
 };
 
 export const readDeclaration = (file: SourceFile, configName: string): ConfigReading => {
   assertNoSyntaxErrors(file, configName);
   assertHelpersResolve(file, configName);
-  assertNoTypeErrors(file, configName);
   const call = defineDomainCall(file);
-  if (!call) throw new ConfigError(`${configName} must "export default defineDomain({...})".`);
+  let reading: ConfigReading;
   try {
-    return readDefineDomain(call);
+    if (!call) throw new ConfigError(`${configName} must "export default defineDomain({...})".`);
+    reading = readDefineDomain(call);
   } catch (error) {
+    if (!(error instanceof RemovedConfigError)) assertNoTypeErrors(file, configName);
     throw namedIn(configName, error);
   }
+  assertNoTypeErrors(file, configName);
+  return reading;
 };

@@ -31,7 +31,7 @@ class Order {
 describe('config helpers', () => {
   it('return the configuration they are given', () => {
     const declaration = lifecycle(Ticket, {
-      states: { status: { terminal: [TicketStatus.closed], transitions: { close: [TicketStatus.open] } } },
+      states: { status: { terminal: [TicketStatus.closed], transitions: { close: { from: [TicketStatus.open] } } } },
     });
 
     expect(defineDomain({ lifecycles: [declaration] })).toEqual({ lifecycles: [declaration] });
@@ -46,7 +46,7 @@ describe('config helpers', () => {
   it('reject transitions for methods the class does not have', () => {
     const declaration = lifecycle(Ticket, {
       // @ts-expect-error
-      states: { status: { terminal: [TicketStatus.closed], transitions: { reopen: [TicketStatus.closed] } } },
+      states: { status: { terminal: [TicketStatus.closed], transitions: { reopen: { from: [TicketStatus.closed] } } } },
     });
 
     expect(declaration.kind).toBe('lifecycle');
@@ -98,17 +98,13 @@ describe('config helpers', () => {
     expect(declaration.kind).toBe('lifecycle');
   });
 
-  it('still accept the old option names', () => {
-    const config = defineDomain({
-      aggregateBaseClasses: ['AggregateRoot'],
-      auditFields: ['updatedAt'],
-      eventMethods: ['addEvent'],
-      inertDecorators: [],
-      inertEventMethods: [],
-      inertMembers: [],
+  it('reject bare transition arrays', () => {
+    const declaration = lifecycle(Ticket, {
+      // @ts-expect-error
+      states: { status: { terminal: [TicketStatus.closed], transitions: { close: [TicketStatus.open] } } },
     });
 
-    expect(config.eventMethods).toEqual(['addEvent']);
+    expect(declaration.kind).toBe('lifecycle');
   });
 });
 

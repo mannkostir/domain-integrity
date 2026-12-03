@@ -8,7 +8,6 @@ import { isIdentifierText } from '../engine/identifier';
 import { analysedSourceFiles, configSourceFile, loadProject } from '../engine/project';
 import { readDeclaration } from '../engine/read-config';
 import { addLifecycles, openConfig, recordBaseClasses } from './config-writer';
-import { reportDeprecations } from './deprecations';
 import { guardedRead } from './files';
 import { reviewSuggestions } from './init-prompt';
 import { initRetryCommand, noAggregatesForInitMessage } from './init-retry';
@@ -85,7 +84,7 @@ export const initCommand = async (paths: Paths, options: InitOptions, io: Io): P
   const configName = toPosixRelative(io.cwd, paths.config);
   const location: ConfigLocation = { path: paths.config, name: configName, cwd: io.cwd };
   const existing = existingConfig(project, location);
-  if (existing !== undefined) reportDeprecations(readDeclaration(existing, configName).deprecations, configName, io);
+  if (existing !== undefined && options.baseClass !== undefined) readDeclaration(existing, configName);
   const config = startingConfig(project, location, existing, options.baseClass);
   const declaration = config ? readDeclaration(config, configName).declaration : DEFAULT_DECLARATION;
   const model = lifecycleAnalyzer.extract({ declaration, files: analysedSourceFiles(project, config), projectRoot: paths.projectRoot, repositoryRoot: paths.repositoryRoot, configFile: config });

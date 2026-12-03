@@ -124,19 +124,12 @@ describe('init --base-class', () => {
     }).toEqual({ keys: 1, baseClasses: ['Legacy', 'Model'] });
   });
 
-  it('appends to a quoted old base class key', async () => {
-    const dir = await initWithBaseClass("import { defineDomain } from 'domain-integrity';\nexport default defineDomain({ 'aggregateBaseClasses': ['Legacy'], lifecycles: [] });\n");
+  it('does not rewrite a legacy config with --base-class', async () => {
+    const source = "import { defineDomain } from 'domain-integrity';\nexport default defineDomain({ 'aggregateBaseClasses': ['Legacy'], lifecycles: [] });\n";
+    const dir = writeProject({ ...MODEL_SOURCES, 'domain.config.ts': source });
+    const code = await run(['init', '--yes', '--base-class', 'Model'], captureIo(dir).io);
 
-    expect({
-      keys: readConfig(dir).split('aggregateBaseClasses').length - 1,
-      baseClasses: declarationIn(dir).aggregateBaseClasses,
-    }).toEqual({ keys: 1, baseClasses: ['Legacy', 'Model'] });
-  });
-
-  it('appends to the old base class option when the config uses it', async () => {
-    const dir = await initWithBaseClass("import { defineDomain } from 'domain-integrity';\nexport default defineDomain({ aggregateBaseClasses: ['Legacy'], lifecycles: [] });\n");
-
-    expect({ text: readConfig(dir).includes("aggregateBaseClasses: ['Legacy', 'Model']"), grouped: readConfig(dir).includes('aggregates:') }).toEqual({ text: true, grouped: false });
+    expect({ code, config: readConfig(dir) }).toEqual({ code: 2, config: source });
   });
 
   it('lets check find the leak of an aggregate discovered through the named base class', async () => {
@@ -166,7 +159,7 @@ describe('init --base-class', () => {
     const dir = writeProject({
       ...MODEL_SOURCES,
       'domain.config.ts':
-        "import { defineDomain } from 'domain-integrity';\nexport default defineDomain({ aggregateBaseClasses: ['Legacy'], lifecycles: [] });\n",
+        "import { defineDomain } from 'domain-integrity';\nexport default defineDomain({ aggregates: { baseClasses: ['Legacy'] }, lifecycles: [] });\n",
     });
     await run(['init', '--yes', '--base-class', 'Model'], captureIo(dir).io);
 

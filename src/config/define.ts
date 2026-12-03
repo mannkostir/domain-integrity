@@ -34,7 +34,7 @@ type MethodName<T> = {
 
 export type FieldSpec<T> = {
   readonly terminal: StateToken | readonly StateToken[];
-  readonly transitions?: Partial<Record<MethodName<T>, TransitionSpec | readonly StateToken[]>>;
+  readonly transitions?: Partial<Record<MethodName<T>, TransitionSpec>>;
   readonly allowAfterTerminal?: readonly MethodName<T>[];
 };
 
@@ -90,20 +90,6 @@ export type DomainConfig = {
   readonly inert?: InertConfig;
   readonly rules?: RulesConfig;
   readonly suppressions?: readonly SuppressionDeclaration[];
-  /** @deprecated Use aggregates.baseClasses. */
-  readonly aggregateBaseClasses?: readonly string[];
-  /** @deprecated Use aggregates.auditFields. */
-  readonly auditFields?: readonly string[];
-  /** @deprecated Use events.raiseMethods. */
-  readonly eventMethods?: readonly string[];
-  /** @deprecated Use rules['outside-mutation'].testFiles. */
-  readonly reportTestFileMutations?: boolean;
-  /** @deprecated Use inert.decorators. */
-  readonly inertDecorators?: readonly string[];
-  /** @deprecated Use inert.raiseMethods. */
-  readonly inertEventMethods?: readonly string[];
-  /** @deprecated Use inert.members. */
-  readonly inertMembers?: readonly string[];
 };
 
 export const lifecycle = <T extends object>(
