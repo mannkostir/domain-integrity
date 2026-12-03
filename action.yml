@@ -50,7 +50,7 @@ runs:
         INPUT_CATEGORY: ${{ inputs.category }}
         INPUT_ARGS: ${{ inputs.args }}
       run: bash "$ACTION_PATH/scripts/check-action.sh"
-    - uses: github/codeql-action/upload-sarif@24c54180a607b1449ed407dd24f251e4e9147c8d
+    - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
       if: always() && inputs.upload == 'true' && steps.check.outputs.sarif == 'true' && steps.check.outputs.code != '2'
       with:
         sarif_file: ${{ steps.check.outputs.sarif-file }}
