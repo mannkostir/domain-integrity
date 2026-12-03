@@ -17,7 +17,7 @@ All notable changes to this project are documented here; the format follows [Kee
 
 ### Changed
 
-- Reject the deprecated 0.2 config aliases and bare transition arrays with exit code `2` and migration guidance. Use grouped settings and `{ from: [...] }` transition entries. (PR number pending)
+- Reject the deprecated 0.2 config aliases and bare transition arrays with exit code `2` and migration guidance. Use grouped settings and `{ from: [...] }` transition entries. (#146)
 - `HandleEvent` joins the default `events.handlerDecorators`, so `@HandleEvent(X.name)` handlers are recognised without configuration. (#134)
 - `init` writes a field with seeded transitions over several lines, as `status: { terminal: ..., transitions: { confirm: { from: [...] } } }`, lists the seeded and withheld transitions in each suggestion's question, and its closing line asks you to review the terminal states and transitions. (#133)
 
