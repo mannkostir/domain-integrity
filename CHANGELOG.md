@@ -4,6 +4,8 @@ All notable changes to this project are documented here; the format follows [Kee
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] - 2026-12-08
+
 ### Added
 
 - Document the stability and compatibility policy, including which changes can affect findings and what CI supports. (#145)
@@ -155,7 +157,8 @@ All notable changes to this project are documented here; the format follows [Kee
 - GitHub Action: `uses: mannkostir/domain-integrity@v0`.
 - The analysis is conservative: when it cannot interpret something, it reports nothing. The README lists those cases.
 
-[Unreleased]: https://github.com/mannkostir/domain-integrity/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/mannkostir/domain-integrity/compare/v1.0.0-rc.1...HEAD
+[1.0.0-rc.1]: https://github.com/mannkostir/domain-integrity/compare/v0.3.0...v1.0.0-rc.1
 [0.3.0]: https://github.com/mannkostir/domain-integrity/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/mannkostir/domain-integrity/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/mannkostir/domain-integrity/compare/v0.1.1...v0.2.0
